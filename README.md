@@ -23,7 +23,10 @@ python server.py
 O terminal mostrará o endereço, ex.: `http://192.168.0.10:8080`.
 
 ## No VirtualDJ
-Ative o **Network Control Plugin** (Configurações → Opções → procure "network"; exige licença Pro/Plus).
+Requer VirtualDJ 2023 ou mais novo e licença **Pro**.
+1. Config (engrenagem) → **Extensions** → **Effects** → **Other** → instale **Network Control**.
+2. No painel **Master**, abra o menu *Master Effect* → categoria **Auto-Start** → ative **Network Control**.
+3. Clique na **engrenagem** do plugin para ver/ajustar a porta e a senha (opcional).
 Se mudou porta ou senha: `VDJ_PORT=... VDJ_PASSWORD=... python server.py`.
 
 ## No iPad

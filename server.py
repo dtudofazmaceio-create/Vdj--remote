@@ -15,7 +15,7 @@ VDJ_HOST = os.getenv("VDJ_HOST", "127.0.0.1")
 VDJ_PORT = int(os.getenv("VDJ_PORT", "80"))
 VDJ_PASSWORD = os.getenv("VDJ_PASSWORD", "")
 WEB_PORT = int(os.getenv("WEB_PORT", "8080"))
-AUTH = ("", VDJ_PASSWORD) if VDJ_PASSWORD else None
+HEADERS = {"Authorization": f"Bearer {VDJ_PASSWORD}"} if VDJ_PASSWORD else {}
 BASE = f"http://{VDJ_HOST}:{VDJ_PORT}"
 
 app = Flask(__name__, static_folder="static", static_url_path="")
@@ -40,7 +40,7 @@ SLOW = {
 
 
 def query(script):
-    r = session.get(f"{BASE}/query", params={"script": script}, auth=AUTH, timeout=1.5)
+    r = session.get(f"{BASE}/query", params={"script": script}, headers=HEADERS, timeout=1.5)
     r.raise_for_status()
     return r.text.strip()
 
@@ -120,7 +120,7 @@ def api_script():
     if not script or len(script) > 300:
         return jsonify(ok=False, error="script inválido"), 400
     try:
-        ok = session.get(f"{BASE}/execute", params={"script": script}, auth=AUTH, timeout=1.5).ok
+        ok = session.get(f"{BASE}/execute", params={"script": script}, headers=HEADERS, timeout=1.5).ok
     except requests.RequestException as e:
         return jsonify(ok=False, error=str(e)), 502
     refresh_now.set()  # relê o estado logo após o comando
