@@ -3,7 +3,15 @@
 Controladora virtual para o **VirtualDJ no Mac**, usada pelo **iPad** (ou qualquer navegador na mesma rede Wi-Fi).
 Layout inspirado no VirtualDJ: Deck A (azul) · Mixer · Deck B (laranja).
 
-## Sincronização (dois sentidos)
+## Sem licença Pro: modo teclado
+Sem o plugin Network Control (exige Pro), o servidor usa os **atalhos padrão do VirtualDJ** (mapeamento "VirtualDJ Default"). É automático: se o plugin não responder, entra em modo teclado (ou force com `VDJ_MODE=keys`).
+- Funciona: Play, Cue, Sync, Loop (½, on/off, ×2), 8 pads/hot cues, crossfader (◀ A / B ▶), carregar nos decks, navegar na lista.
+- **Não** funciona: faders, EQ, knobs, pitch, keylock, PFL e a sincronização de estado (o iPad não vê faixa/BPM).
+- Permissões no Mac: Ajustes → Privacidade e Segurança → **Acessibilidade** → adicione o **Terminal** (e permita controlar "System Events" se pedir).
+- Deixe o VirtualDJ aberto e no mapeamento de teclado padrão. Os pads seguem a página de pads escolhida no VDJ (use a de Hot Cues).
+- A lista de navegação (▲▼) precisa estar com foco na lista de músicas (tecla Tab alterna).
+
+## Sincronização (dois sentidos, só com o plugin / Pro)
 - **iPad → VirtualDJ:** cada toque vira um comando de script (`/execute`).
 - **VirtualDJ → iPad:** o servidor consulta o estado (`/query`) e envia ao iPad por SSE: play, faixa, artista, BPM, progresso, volume, pitch, EQ, loop, keylock, PFL e crossfader. Se alguém mexer no VirtualDJ ou em outra controladora, o iPad acompanha.
 - Enquanto você mexe num fader/knob, o valor vindo do VDJ é ignorado por ~1 s para não "brigar" com o dedo.

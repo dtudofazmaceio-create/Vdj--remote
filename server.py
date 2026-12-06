@@ -6,6 +6,7 @@ Estado:   VirtualDJ -> servidor (/query, polling) -> iPad (Server-Sent Events)
 import json
 import os
 import socket
+import subprocess
 import threading
 
 import requests
@@ -22,7 +23,8 @@ app = Flask(__name__, static_folder="static", static_url_path="")
 session = requests.Session()
 
 # ---------- estado compartilhado ----------
-state = {"connected": False, "xf": 0.5, "d1": {}, "d2": {}}
+state = {"connected": False, "mode": "keys", "error": "", "xf": 0.5, "d1": {}, "d2": {}}
+MODE = "keys"
 cond = threading.Condition()
 version = 0
 refresh_now = threading.Event()
@@ -108,6 +110,59 @@ def poller():
             refresh_now.wait(1.0)
 
 
+
+# ---------- modo teclado (sem licença Pro) ----------
+# Atalhos padrão do VirtualDJ ("VirtualDJ Default"): ALT = OPTION no Mac, CTRL = CMD.
+KC = {"1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "6": 22, "7": 26, "8": 28, "9": 25, "0": 29,
+      "-": 27, "=": 24, "q": 12, "w": 13, "u": 32, "a": 0, "s": 1, "d": 2, "f": 3, "z": 6, "x": 7,
+      "c": 8, "v": 9, "j": 38, "k": 40, "l": 37, ";": 41, "m": 46, ",": 43, ".": 47, "/": 44,
+      "left": 123, "right": 124, "down": 125, "up": 126}
+OPT, CMD = "option down", "command down"
+KEYMAP = {
+    "crossfader 0%": ("left", (OPT,)), "crossfader 100%": ("right", (OPT,)),
+    "browser_scroll -1": ("up", ()), "browser_scroll +1": ("down", ()),
+    "deck 1 load": ("left", (CMD,)), "deck 2 load": ("right", (CMD,)),
+}
+for _n, _col in ((1, 0), (2, 1)):
+    for _name, _keys in {"play_pause": "17", "cue": "28", "loop": "40", "loop_half": "5-", "loop_double": "6=", "sync": "qu"}.items():
+        KEYMAP[f"deck {_n} {_name}"] = (_keys[_col], (OPT,))
+    for _i, _k in enumerate(("asdfzxcv", "jkl;m,./")[_col], start=1):
+        KEYMAP[f"deck {_n} hot_cue {_i}"] = (_k, (OPT,))
+
+
+def press(key, mods):
+    using = f" using {{{', '.join(mods)}}}" if mods else ""
+    script = ('tell application "System Events"\n set frontmost of process "VirtualDJ" to true\n'
+              f' key code {KC[key]}{using}\nend tell')
+    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=3)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip() or "falha ao enviar tecla")
+
+
+def keys_script(script):
+    k = KEYMAP.get(script)
+    if not k:
+        return jsonify(ok=False, unsupported=True)
+    err = ""
+    try:
+        press(*k)
+    except Exception as e:  # permissão de Acessibilidade, VirtualDJ fechado, etc.
+        err = str(e)[:140]
+    update(state, "error", err)
+    return jsonify(ok=not err, error=err)
+
+
+def detect_mode():
+    m = os.getenv("VDJ_MODE", "auto").lower()
+    if m in ("plugin", "keys"):
+        return m
+    try:
+        query("deck 1 get_title")
+        return "plugin"
+    except Exception:
+        return "keys"
+
+
 # ---------- rotas ----------
 @app.get("/")
 def index():
@@ -119,6 +174,8 @@ def api_script():
     script = (request.get_json(silent=True) or {}).get("script", "").strip()
     if not script or len(script) > 300:
         return jsonify(ok=False, error="script inválido"), 400
+    if MODE == "keys":
+        return keys_script(script)
     try:
         ok = session.get(f"{BASE}/execute", params={"script": script}, headers=HEADERS, timeout=1.5).ok
     except requests.RequestException as e:
@@ -165,6 +222,11 @@ def lan_ip():
 
 
 if __name__ == "__main__":
-    threading.Thread(target=poller, daemon=True).start()
-    print(f"\n  VDJ Remote rodando.\n  No iPad (mesma rede Wi-Fi) abra: http://{lan_ip()}:{WEB_PORT}\n")
+    MODE = detect_mode()
+    state["mode"] = MODE
+    state["connected"] = MODE == "keys"
+    if MODE == "plugin":
+        threading.Thread(target=poller, daemon=True).start()
+    print(f"\n  Modo: {'plugin Network Control (sincronizado)' if MODE == 'plugin' else 'teclado (sem licença Pro)'}")
+    print(f"  VDJ Remote rodando.\n  No iPad (mesma rede Wi-Fi) abra: http://{lan_ip()}:{WEB_PORT}\n")
     app.run(host="0.0.0.0", port=WEB_PORT, threaded=True)

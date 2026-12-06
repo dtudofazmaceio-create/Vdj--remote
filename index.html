@@ -46,6 +46,8 @@ main{display:grid;grid-template-columns:1fr 250px 1fr;gap:8px;min-height:0}
 .info .s{display:flex;justify-content:space-between;color:var(--mut);font-size:11px;margin:2px 0 5px;gap:8px}
 .info .s b{color:var(--c);white-space:nowrap}
 .bar{height:5px;background:#222836;border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--c)}
+
+.keys .fad,.keys .knob,.keys .nk{opacity:.3;pointer-events:none}
 footer{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px}
 </style>
 </head>
@@ -93,14 +95,14 @@ function deck(n){
   const info=$('<div class="info"><div class="t">— sem faixa —</div><div class="s"><span></span><b>-- BPM</b></div><div class="bar"><i></i></div></div>');
   c.title=info.querySelector('.t');c.artist=info.querySelector('.s span');c.bpm=info.querySelector('.s b');c.prog=info.querySelector('.bar i');el.append(info);
   const add=(...x)=>{const r=$('<div class="row"></div>');x.forEach(y=>r.append(y));el.append(r)};
-  c.keylock=btn('KEYLOCK',d+'keylock');c.pfl=btn('🎧 PFL',d+'pfl');
+  c.keylock=btn('KEYLOCK',d+'keylock','nk');c.pfl=btn('🎧 PFL',d+'pfl','nk');
   add(btn('SYNC',d+'sync'),c.keylock,c.pfl);
   const mid=$('<div class="mid"></div>');
   const pf=$('<div style="display:flex;flex-direction:column;width:70px"><div class="fad"><i></i></div><div class="lbl" style="margin-top:4px">PITCH</div></div>');
   c.pitch=fader(pf.firstChild,{init:.5,cb:v=>sendThrottled('p'+n,d+'pitch '+pct(v))});
   const col=$('<div style="flex:1;display:flex;flex-direction:column;gap:8px"></div>');
   const cp=$('<div class="row"></div>');c.play=btn('▶ ❚❚',d+'play_pause','big play');cp.append(btn('CUE',d+'cue','big cue'),c.play);col.append(cp);
-  const lp=$('<div class="row"></div>');[1,2,4,8].forEach(x=>lp.append(btn(x,d+'loop '+x)));c.loop=btn('LOOP',d+'loop');lp.append(c.loop);col.append(lp);
+  const lp=$('<div class="row"></div>');lp.append(btn('½',d+'loop_half'));c.loop=btn('LOOP',d+'loop');lp.append(c.loop,btn('×2',d+'loop_double'));col.append(lp);
   [[1,2,3,4],[5,6,7,8]].forEach(g=>{const r=$('<div class="row"></div>');g.forEach(x=>r.append(btn('HOT '+x,d+'hot_cue '+x,'hc')));col.append(r)});
   mid.append(col,pf);el.append(mid);return el;
 }
@@ -116,13 +118,16 @@ const main=document.getElementById('main');
 const mixer=$('<section class="panel mixer"><div class="lbl">MIXER</div><div class="chs"></div></section>');
 mixer.querySelector('.chs').append(channel(1),channel(2));
 const xf=$('<div class="fad h"><i></i></div>');C.xf=fader(xf,{init:.5,horizontal:true,cb:v=>sendThrottled('xf','crossfader '+pct(v))});
-mixer.append(xf,$('<div class="lbl">CROSSFADER</div>'));
+const xr=$('<div class="row"></div>');xr.append(btn('◀ A','crossfader 0%'),btn('B ▶','crossfader 100%'));
+mixer.append(xf,xr,$('<div class="lbl">CROSSFADER</div>'));
 main.append(deck(1),mixer,deck(2));
 document.querySelectorAll('footer [data-s]').forEach(b=>b.addEventListener('pointerdown',()=>send(b.dataset.s)));
 
 // ---- sincronização: estado do VirtualDJ -> iPad ----
 function apply(s){
-  dot.className=s.connected?'on':'wait';stt.textContent=s.connected?'VirtualDJ sincronizado':'aguardando VirtualDJ…';
+  document.body.classList.toggle('keys',s.mode==='keys');
+  dot.className=s.error?'wait':(s.connected?'on':'wait');
+  stt.textContent=s.error?('Erro: '+s.error):s.mode==='keys'?'modo teclado (sem sincronização)':s.connected?'VirtualDJ sincronizado':'aguardando VirtualDJ…';
   C.xf.set(s.xf);
   [1,2].forEach(n=>{const d=s['d'+n]||{},c=C[n];
     if('title' in d)c.title.textContent=d.title||'— sem faixa —';
