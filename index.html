@@ -58,7 +58,7 @@ footer{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px}
 </head>
 <body>
 <div id="app">
-  <header><span><b>VDJ</b> REMOTE</span><span id="st"><span id="dot"></span><span id="stt">sem conexão</span></span></header>
+  <header><span><b>VDJ</b> REMOTE <small id="ver" style="opacity:.6"></small></span><span id="st"><span id="dot"></span><span id="stt">sem conexão</span></span></header>
   <main id="main"></main>
   <footer>
     <button class="btn big" data-s="browser_scroll -1" style="--c:#999">▲ Faixa anterior</button>
@@ -144,7 +144,7 @@ document.querySelectorAll('footer [data-s]').forEach(b=>b.addEventListener('poin
 
 // ---- sincronização: estado do VirtualDJ -> iPad ----
 function apply(s){
-  document.body.dataset.mode=s.mode;
+  document.body.dataset.mode=s.mode;ver.textContent='v'+(s.version||'?').split(' ')[0];
   dot.className=s.error?'wait':(s.connected?'on':'wait');
   stt.textContent=s.error?('Erro: '+s.error):s.mode==='keys'?'modo teclado (sem retorno do VirtualDJ)':s.connected?'VirtualDJ sincronizado':'aguardando VirtualDJ…';
   C.xf.set(s.xf);

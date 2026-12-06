@@ -16,6 +16,8 @@ python install_mapper.py
 Se o script disser que não achou um mapeamento personalizado: VirtualDJ → Configurações → CONTROLLERS → Teclado → mapeie qualquer tecla livre (ex.: F9 → `pause`), salve, feche o VirtualDJ e rode de novo. Depois abra o VirtualDJ e confira em CONTROLLERS → Teclado se o mapeamento personalizado está selecionado.
 O script faz backup (`.bak`) e pode ser rodado várias vezes. Essas teclas são `ALT+SHIFT+letra/número` e `CTRL+ALT+letra/número` (no Mac, CTRL = Command, ALT = Option).
 
+**Se só Play/Cue funcionam** (as teclas extras não): rode `python check_setup.py`. Ele mostra se o mapeamento foi instalado, se a Acessibilidade está liberada e se o VirtualDJ está aberto. Depois teste um controle isolado: `python check_setup.py press d1.volume.down 5` (o volume do Deck A deve descer). Se não descer, o VirtualDJ não reconhece a tecla: abra CONTROLLERS → Teclado, clique em *Key learn*, aperte Option+Shift+B e veja se aparece `ALT+SHIFT+B`.
+
 **3. Como os controles contínuos funcionam:** o teclado só dá "passos" (±5% volume/EQ/gain/filtro, ±0,5% pitch, ±10% profundidade do efeito). O servidor lembra a posição que ele mesmo enviou e calcula quantos passos faltam. **Não há retorno do VirtualDJ:** se você mexer no VirtualDJ direto, o iPad não vê. Toque duplo num knob volta ao centro (calculado pelo servidor).
 **Jog:** gire o disco no iPad; vira passos de 3% de volta (≈ 10 por segundo). Serve para ajuste fino/busca, não para scratch.
 **Efeitos:** os 3 botões seguem a ordem dos slots do deck no VirtualDJ (ajuste os nomes em `FX` no `static/index.html`). Os botões − / + mudam o 1º parâmetro do efeito.

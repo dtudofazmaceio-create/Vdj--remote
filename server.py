@@ -22,11 +22,18 @@ WEB_PORT = int(os.getenv("WEB_PORT", "8080"))
 HEADERS = {"Authorization": f"Bearer {VDJ_PASSWORD}"} if VDJ_PASSWORD else {}
 BASE = f"http://{VDJ_HOST}:{VDJ_PORT}"
 
+VERSION = "3.1 (jog + efeitos + diagnostico)"
 app = Flask(__name__, static_folder="static", static_url_path="")
+
+
+@app.after_request
+def no_cache(resp):
+    resp.headers["Cache-Control"] = "no-store, max-age=0"
+    return resp
 session = requests.Session()
 
 # ---------- estado compartilhado ----------
-state = {"connected": False, "mode": "keys", "error": "", "xf": 0.5, "d1": {}, "d2": {}}
+state = {"version": VERSION, "connected": False, "mode": "keys", "error": "", "xf": 0.5, "d1": {}, "d2": {}}
 MODE = "keys"
 cond = threading.Condition()
 version = 0
@@ -307,5 +314,5 @@ if __name__ == "__main__":
             publish(_cid, _c["belief"])
         threading.Thread(target=worker, daemon=True).start()
     print(f"\n  Modo: {'plugin Network Control (sincronizado)' if MODE == 'plugin' else 'teclado (sem licença Pro)'}")
-    print(f"  VDJ Remote rodando.\n  No iPad (mesma rede Wi-Fi) abra: http://{lan_ip()}:{WEB_PORT}\n")
+    print(f"  VDJ Remote v{VERSION} rodando.\n  No iPad (mesma rede Wi-Fi) abra: http://{lan_ip()}:{WEB_PORT}\n")
     app.run(host="0.0.0.0", port=WEB_PORT, threaded=True)
