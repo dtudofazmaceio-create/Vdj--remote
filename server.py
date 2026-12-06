@@ -5,12 +5,15 @@ Estado:   VirtualDJ -> servidor (/query, polling) -> iPad (Server-Sent Events)
 """
 import json
 import os
+import re
 import socket
 import subprocess
 import threading
 
 import requests
 from flask import Flask, Response, jsonify, request, send_from_directory
+
+import keymap as km
 
 VDJ_HOST = os.getenv("VDJ_HOST", "127.0.0.1")
 VDJ_PORT = int(os.getenv("VDJ_PORT", "80"))
@@ -112,41 +115,113 @@ def poller():
 
 
 # ---------- modo teclado (sem licença Pro) ----------
-# Atalhos padrão do VirtualDJ ("VirtualDJ Default"): ALT = OPTION no Mac, CTRL = CMD.
-KC = {"1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "6": 22, "7": 26, "8": 28, "9": 25, "0": 29,
-      "-": 27, "=": 24, "q": 12, "w": 13, "u": 32, "a": 0, "s": 1, "d": 2, "f": 3, "z": 6, "x": 7,
-      "c": 8, "v": 9, "j": 38, "k": 40, "l": 37, ";": 41, "m": 46, ",": 43, ".": 47, "/": 44,
-      "left": 123, "right": 124, "down": 125, "up": 126}
-OPT, CMD = "option down", "command down"
-KEYMAP = {
-    "crossfader 0%": ("left", (OPT,)), "crossfader 100%": ("right", (OPT,)),
-    "browser_scroll -1": ("up", ()), "browser_scroll +1": ("down", ()),
-    "deck 1 load": ("left", (CMD,)), "deck 2 load": ("right", (CMD,)),
-}
-for _n, _col in ((1, 0), (2, 1)):
-    for _name, _keys in {"play_pause": "17", "cue": "28", "loop": "40", "loop_half": "5-", "loop_double": "6=", "sync": "qu"}.items():
-        KEYMAP[f"deck {_n} {_name}"] = (_keys[_col], (OPT,))
-    for _i, _k in enumerate(("asdfzxcv", "jkl;m,./")[_col], start=1):
-        KEYMAP[f"deck {_n} hot_cue {_i}"] = (_k, (OPT,))
+# Teclas: ver keymap.py. Controles contínuos viram "passos" de tecla (sem retorno do VirtualDJ).
+RE_CONT = re.compile(r"^deck (\d) (volume|gain|filter|eq_high|eq_mid|eq_low|pitch) (\d+)%$")
+RE_XF = re.compile(r"^crossfader (\d+)%$")
+RE_JOG = re.compile(r"^deck (\d) jogwheel ([+-]\d*\.?\d+)$")
+lk = threading.Lock()
+wake = threading.Event()
+jog = {1: 0.0, 2: 0.0}
+CONTROLS = {}
+for _n in (1, 2):
+    for _c, (_ui, _) in km.STEPS.items():
+        CONTROLS[f"d{_n}.{_c}"] = {"step": _ui, "belief": 1.0 if _c == "volume" else 0.5, "target": None,
+                                   "up": f"d{_n}.{_c}.up", "down": f"d{_n}.{_c}.down"}
+CONTROLS["xf"] = {"step": km.XF_STEP, "belief": 0.5, "target": None, "up": "xf.up", "down": "xf.down"}
 
 
-def press(key, mods):
+def press(key, mods, n=1):
     using = f" using {{{', '.join(mods)}}}" if mods else ""
     script = ('tell application "System Events"\n set frontmost of process "VirtualDJ" to true\n'
-              f' key code {KC[key]}{using}\nend tell')
-    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=3)
+              f' repeat {n} times\n  key code {km.KC[key]}{using}\n  delay 0.02\n end repeat\nend tell')
+    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=5)
     if r.returncode:
         raise RuntimeError(r.stderr.strip() or "falha ao enviar tecla")
 
 
+def publish(cid, value):
+    if cid == "xf":
+        update(state, "xf", round(value, 3))
+    else:
+        d, name = cid.split(".", 1)
+        update(state["d" + d[1]], name, round(value, 3))
+
+
+def next_job():
+    with lk:
+        for cid, c in CONTROLS.items():
+            t = c["target"]
+            if t is None:
+                continue
+            if cid == "xf" and t in (0.0, 1.0) and c["belief"] != t:
+                return km.DEFAULT_XF[int(t)], 1, cid, t
+            n = round((t - c["belief"]) / c["step"])
+            if n == 0:
+                c["target"] = None
+                if t in (0.0, 1.0):
+                    c["belief"] = t
+                    return None, 0, cid, t
+                continue
+            n = max(-8, min(8, n))
+            nb = min(1.0, max(0.0, c["belief"] + n * c["step"]))
+            return km.CUSTOM_KEYS[c["up"] if n > 0 else c["down"]], abs(n), cid, nb
+        for d in (1, 2):
+            n = int(jog[d] / km.JOG_STEP)
+            if n:
+                n = max(-6, min(6, n))
+                jog[d] -= n * km.JOG_STEP
+                return km.CUSTOM_KEYS[f"d{d}.jog.{'fwd' if n > 0 else 'back'}"], abs(n), None, None
+    return None
+
+
+def worker():
+    while True:
+        wake.wait()
+        wake.clear()
+        while True:
+            job = next_job()
+            if not job:
+                break
+            key, n, cid, nb = job
+            try:
+                if key:
+                    press(key[0], key[1], n)
+                update(state, "error", "")
+            except Exception as e:  # permissão de Acessibilidade, VirtualDJ fechado, etc.
+                update(state, "error", str(e)[:140])
+                with lk:
+                    for c in CONTROLS.values():
+                        c["target"] = None
+                    jog[1] = jog[2] = 0.0
+                break
+            if cid:
+                with lk:
+                    CONTROLS[cid]["belief"] = nb
+                publish(cid, nb)
+
+
 def keys_script(script):
-    k = KEYMAP.get(script)
+    m = RE_CONT.match(script)
+    cid = f"d{m[1]}.{m[2]}" if m else ("xf" if (m := RE_XF.match(script)) else None)
+    if cid:
+        with lk:
+            CONTROLS[cid]["target"] = int(m[m.lastindex]) / 100
+        wake.set()
+        return jsonify(ok=True)
+    m = RE_JOG.match(script)
+    if m:
+        with lk:
+            d = int(m[1])
+            jog[d] = max(-0.4, min(0.4, jog[d] + float(m[2])))
+        wake.set()
+        return jsonify(ok=True)
+    k = km.SCRIPT_KEYS.get(script)
     if not k:
         return jsonify(ok=False, unsupported=True)
     err = ""
     try:
         press(*k)
-    except Exception as e:  # permissão de Acessibilidade, VirtualDJ fechado, etc.
+    except Exception as e:
         err = str(e)[:140]
     update(state, "error", err)
     return jsonify(ok=not err, error=err)
@@ -227,6 +302,10 @@ if __name__ == "__main__":
     state["connected"] = MODE == "keys"
     if MODE == "plugin":
         threading.Thread(target=poller, daemon=True).start()
+    else:
+        for _cid, _c in CONTROLS.items():
+            publish(_cid, _c["belief"])
+        threading.Thread(target=worker, daemon=True).start()
     print(f"\n  Modo: {'plugin Network Control (sincronizado)' if MODE == 'plugin' else 'teclado (sem licença Pro)'}")
     print(f"  VDJ Remote rodando.\n  No iPad (mesma rede Wi-Fi) abra: http://{lan_ip()}:{WEB_PORT}\n")
     app.run(host="0.0.0.0", port=WEB_PORT, threaded=True)

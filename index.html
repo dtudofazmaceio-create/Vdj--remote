@@ -47,7 +47,12 @@ main{display:grid;grid-template-columns:1fr 250px 1fr;gap:8px;min-height:0}
 .info .s b{color:var(--c);white-space:nowrap}
 .bar{height:5px;background:#222836;border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--c)}
 
-.keys .fad,.keys .knob,.keys .nk{opacity:.3;pointer-events:none}
+.panel{overflow:hidden}
+.fx{display:flex;gap:4px}.fx>div{flex:1;display:flex;flex-direction:column;gap:3px}
+.fx .btn{min-height:34px;font-size:11px}.fx .st{display:flex;gap:3px}.fx .st .btn{flex:1;min-height:28px;font-size:14px}
+.jogwrap{flex:1;min-height:70px;display:flex;justify-content:center;align-items:center}
+.jog{height:100%;max-height:150px;aspect-ratio:1;border-radius:50%;background:radial-gradient(#2a2f3a 55%,#161a22 56%);border:3px solid var(--c);position:relative}
+.jog b{position:absolute;inset:0;border-radius:50%}.jog b:after{content:"";position:absolute;left:50%;top:5px;width:5px;height:20px;margin-left:-2.5px;border-radius:3px;background:var(--c)}
 footer{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px}
 </style>
 </head>
@@ -88,21 +93,35 @@ function knob(label,init,cb){
   k.set=x=>{if(typeof x==='number'&&Date.now()-touched>HOLD){v=x;draw()}};return k;
 }
 // botões: estado "on" vem do VirtualDJ (sincronizado), não de um toggle local
-function btn(label,script,cls=''){const b=$(`<button class="btn ${cls}">${label}</button>`);b.addEventListener('pointerdown',()=>send(script));return b}
+function btn(label,script,cls='',local=false){const b=$(`<button class="btn ${cls}">${label}</button>`);
+  b.addEventListener('pointerdown',()=>{send(script);if(local==='always'||(local==='keys'&&document.body.dataset.mode==='keys'))b.classList.toggle('on')});return b}
+const FX=['FLANGER','REVERB','WAHWAH']; // ordem dos slots de efeito do deck no VirtualDJ
+function fxRow(n){const r=$('<div class="fx"></div>');
+  [1,2,3].forEach(s=>{const c=$('<div></div>'),st=$('<div class="st"></div>');
+    st.append(btn('−',`deck ${n} effect_slider ${s} 1 -10%`),btn('+',`deck ${n} effect_slider ${s} 1 +10%`));
+    c.append(btn(FX[s-1],`deck ${n} effect_active ${s} toggle`,'','always'),st);r.append(c)});return r}
+function jogEl(n){
+  const w=$('<div class="jogwrap"><div class="jog"><b></b></div></div>'),el=w.firstChild,disk=el.firstChild;let last=null,acc=0,rot=0,t=null;
+  const ang=e=>{const r=el.getBoundingClientRect();return Math.atan2(e.clientY-(r.top+r.height/2),e.clientX-(r.left+r.width/2))};
+  const flush=()=>{if(Math.abs(acc)<0.004)return;const v=acc;acc=0;send(`deck ${n} jogwheel ${v>0?'+':''}${v.toFixed(3)}`)};
+  const end=()=>{if(last===null)return;last=null;clearInterval(t);flush()};
+  el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);last=ang(e);t=setInterval(flush,70)});
+  el.addEventListener('pointermove',e=>{if(last===null)return;const a=ang(e);let d=a-last;if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;last=a;acc+=d/(2*Math.PI);rot+=d;disk.style.transform=`rotate(${rot}rad)`});
+  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);return w}
 
 function deck(n){
   const el=$(`<section class="panel deck ${n==2?'b':''}"><h2>DECK ${n==1?'A':'B'}</h2></section>`),c=C[n],d=`deck ${n} `;
   const info=$('<div class="info"><div class="t">— sem faixa —</div><div class="s"><span></span><b>-- BPM</b></div><div class="bar"><i></i></div></div>');
   c.title=info.querySelector('.t');c.artist=info.querySelector('.s span');c.bpm=info.querySelector('.s b');c.prog=info.querySelector('.bar i');el.append(info);
   const add=(...x)=>{const r=$('<div class="row"></div>');x.forEach(y=>r.append(y));el.append(r)};
-  c.keylock=btn('KEYLOCK',d+'keylock','nk');c.pfl=btn('🎧 PFL',d+'pfl','nk');
+  c.keylock=btn('KEYLOCK',d+'keylock','','keys');c.pfl=btn('🎧 PFL',d+'pfl','','keys');
   add(btn('SYNC',d+'sync'),c.keylock,c.pfl);
   const mid=$('<div class="mid"></div>');
   const pf=$('<div style="display:flex;flex-direction:column;width:70px"><div class="fad"><i></i></div><div class="lbl" style="margin-top:4px">PITCH</div></div>');
   c.pitch=fader(pf.firstChild,{init:.5,cb:v=>sendThrottled('p'+n,d+'pitch '+pct(v))});
   const col=$('<div style="flex:1;display:flex;flex-direction:column;gap:8px"></div>');
   const cp=$('<div class="row"></div>');c.play=btn('▶ ❚❚',d+'play_pause','big play');cp.append(btn('CUE',d+'cue','big cue'),c.play);col.append(cp);
-  const lp=$('<div class="row"></div>');lp.append(btn('½',d+'loop_half'));c.loop=btn('LOOP',d+'loop');lp.append(c.loop,btn('×2',d+'loop_double'));col.append(lp);
+  const lp=$('<div class="row"></div>');lp.append(btn('½',d+'loop_half'));c.loop=btn('LOOP',d+'loop','','keys');lp.append(c.loop,btn('×2',d+'loop_double'));col.append(lp);col.append(fxRow(n));col.append(jogEl(n));
   [[1,2,3,4],[5,6,7,8]].forEach(g=>{const r=$('<div class="row"></div>');g.forEach(x=>r.append(btn('HOT '+x,d+'hot_cue '+x,'hc')));col.append(r)});
   mid.append(col,pf);el.append(mid);return el;
 }
@@ -125,9 +144,9 @@ document.querySelectorAll('footer [data-s]').forEach(b=>b.addEventListener('poin
 
 // ---- sincronização: estado do VirtualDJ -> iPad ----
 function apply(s){
-  document.body.classList.toggle('keys',s.mode==='keys');
+  document.body.dataset.mode=s.mode;
   dot.className=s.error?'wait':(s.connected?'on':'wait');
-  stt.textContent=s.error?('Erro: '+s.error):s.mode==='keys'?'modo teclado (sem sincronização)':s.connected?'VirtualDJ sincronizado':'aguardando VirtualDJ…';
+  stt.textContent=s.error?('Erro: '+s.error):s.mode==='keys'?'modo teclado (sem retorno do VirtualDJ)':s.connected?'VirtualDJ sincronizado':'aguardando VirtualDJ…';
   C.xf.set(s.xf);
   [1,2].forEach(n=>{const d=s['d'+n]||{},c=C[n];
     if('title' in d)c.title.textContent=d.title||'— sem faixa —';
@@ -135,7 +154,7 @@ function apply(s){
     if(d.bpm)c.bpm.textContent=d.bpm.toFixed(1)+' BPM';
     c.prog.style.width=((d.pos||0)*100)+'%';
     c.play.classList.toggle('on',!!d.playing);
-    ['keylock','pfl','loop'].forEach(k=>c[k].classList.toggle('on',!!d[k]));
+    ['keylock','pfl','loop'].forEach(k=>{if(k in d)c[k].classList.toggle('on',!!d[k])});
     ['volume','pitch','gain','filter','eq_high','eq_mid','eq_low'].forEach(k=>c[k].set(d[k]));
   });
 }

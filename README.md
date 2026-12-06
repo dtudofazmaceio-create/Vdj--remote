@@ -3,13 +3,24 @@
 Controladora virtual para o **VirtualDJ no Mac**, usada pelo **iPad** (ou qualquer navegador na mesma rede Wi-Fi).
 Layout inspirado no VirtualDJ: Deck A (azul) · Mixer · Deck B (laranja).
 
-## Sem licença Pro: modo teclado
-Sem o plugin Network Control (exige Pro), o servidor usa os **atalhos padrão do VirtualDJ** (mapeamento "VirtualDJ Default"). É automático: se o plugin não responder, entra em modo teclado (ou force com `VDJ_MODE=keys`).
-- Funciona: Play, Cue, Sync, Loop (½, on/off, ×2), 8 pads/hot cues, crossfader (◀ A / B ▶), carregar nos decks, navegar na lista.
-- **Não** funciona: faders, EQ, knobs, pitch, keylock, PFL e a sincronização de estado (o iPad não vê faixa/BPM).
-- Permissões no Mac: Ajustes → Privacidade e Segurança → **Acessibilidade** → adicione o **Terminal** (e permita controlar "System Events" se pedir).
-- Deixe o VirtualDJ aberto e no mapeamento de teclado padrão. Os pads seguem a página de pads escolhida no VDJ (use a de Hot Cues).
-- A lista de navegação (▲▼) precisa estar com foco na lista de músicas (tecla Tab alterna).
+## Sem licença Pro: modo teclado completo
+Sem o plugin Network Control (exige Pro), o servidor entra em **modo teclado** (automático, ou force com `VDJ_MODE=keys`):
+o iPad manda o toque ao Mac e o Mac pressiona uma tecla no VirtualDJ.
+
+**1. Atalhos padrão** (já existem no VirtualDJ): play, cue, sync, loop (½, on/off, ×2), 8 pads/hot cues, crossfader ◀ A / B ▶, carregar faixa, navegar na lista.
+
+**2. Teclas extras** (faders, EQ, gain, filtro, pitch, efeitos, jog, keylock, PFL, crossfader): precisam ser adicionadas ao mapeamento de teclado do VirtualDJ. Com o VirtualDJ **fechado**:
+```bash
+python install_mapper.py
+```
+Se o script disser que não achou um mapeamento personalizado: VirtualDJ → Configurações → CONTROLLERS → Teclado → mapeie qualquer tecla livre (ex.: F9 → `pause`), salve, feche o VirtualDJ e rode de novo. Depois abra o VirtualDJ e confira em CONTROLLERS → Teclado se o mapeamento personalizado está selecionado.
+O script faz backup (`.bak`) e pode ser rodado várias vezes. Essas teclas são `ALT+SHIFT+letra/número` e `CTRL+ALT+letra/número` (no Mac, CTRL = Command, ALT = Option).
+
+**3. Como os controles contínuos funcionam:** o teclado só dá "passos" (±5% volume/EQ/gain/filtro, ±0,5% pitch, ±10% profundidade do efeito). O servidor lembra a posição que ele mesmo enviou e calcula quantos passos faltam. **Não há retorno do VirtualDJ:** se você mexer no VirtualDJ direto, o iPad não vê. Toque duplo num knob volta ao centro (calculado pelo servidor).
+**Jog:** gire o disco no iPad; vira passos de 3% de volta (≈ 10 por segundo). Serve para ajuste fino/busca, não para scratch.
+**Efeitos:** os 3 botões seguem a ordem dos slots do deck no VirtualDJ (ajuste os nomes em `FX` no `static/index.html`). Os botões − / + mudam o 1º parâmetro do efeito.
+- Permissões no Mac: Ajustes → Privacidade e Segurança → **Acessibilidade** → adicione o **Terminal**.
+- Deixe o VirtualDJ aberto. Os pads seguem a página de pads escolhida no VDJ (use a de Hot Cues).
 
 ## Sincronização (dois sentidos, só com o plugin / Pro)
 - **iPad → VirtualDJ:** cada toque vira um comando de script (`/execute`).
